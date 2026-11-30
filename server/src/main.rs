@@ -290,7 +290,7 @@ impl Session {
 
             let width = screenshot.width() as usize;
             let height = screenshot.height() as usize;
-            let rgba = screenshot.rgba();
+            let rgba = screenshot.as_raw();
 
             let frame_changed = rgba[..] != self.last_frame[..];
             if frame_changed {
@@ -625,7 +625,7 @@ impl CaptureSource {
         }
     }
 
-    fn capture(&mut self) -> Result<screenshots::Image> {
+    fn capture(&mut self) -> Result<screenshots::image::RgbaImage> {
         match self {
             CaptureSource::Screen { screen } => screen.capture(),
             #[cfg(windows)]
@@ -642,7 +642,7 @@ struct WindowCapture {
 
 #[cfg(windows)]
 impl WindowCapture {
-    fn capture(&mut self) -> Result<screenshots::Image> {
+    fn capture(&mut self) -> Result<screenshots::image::RgbaImage> {
         let current = screencode::win::locate(self.target.handle)
             .ok_or_else(|| anyhow!("目标窗口已关闭: {}", self.target.describe()))?;
         if current.minimized {

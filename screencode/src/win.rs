@@ -76,14 +76,13 @@ pub fn locate(handle: isize) -> Option<WindowInfo> {
     platform::locate(handle)
 }
 
-pub fn capture_client(handle: isize) -> Result<screenshots::Image> {
+pub fn capture_client(handle: isize) -> Result<screenshots::image::RgbaImage> {
     platform::capture_client(handle)
 }
 
 /// 采样画面里非纯黑像素的比例（后台抓 GPU 窗口偶尔只能拿到全黑）
-pub fn non_black_ratio(image: &screenshots::Image) -> f64 {
-    let rgba = image.rgba();
-    let (pixels, _) = rgba.as_chunks::<4>();
+pub fn non_black_ratio(image: &screenshots::image::RgbaImage) -> f64 {
+    let (pixels, _) = image.as_raw().as_chunks::<4>();
     let mut non_black = 0usize;
     let mut total = 0usize;
     for p in pixels.iter().step_by(97) {
@@ -101,12 +100,11 @@ pub fn non_black_ratio(image: &screenshots::Image) -> f64 {
 
 mod platform {
     use super::{Frame, WindowInfo};
-    use anyhow::Result;
+    use anyhow::{Context, Result};
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
-    use windows_sys::Win32::Foundation::{
-        CloseHandle, BOOL, HANDLE, HWND, LPARAM, POINT, RECT, TRUE,
-    };
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT, TRUE};
     use windows_sys::Win32::Graphics::Gdi::{
         ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
         GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
@@ -214,7 +212,7 @@ mod platform {
         }
     }
 
-    pub fn capture_client(handle: isize) -> Result<screenshots::Image> {
+    pub fn capture_client(handle: isize) -> Result<screenshots::image::RgbaImage> {
         let hwnd = handle as HWND;
         // SAFETY: `hwnd` 是先前枚举到的窗口句柄；`RECT`/像素缓冲区在栈或本函数内分配，
         // PrintWindow 只读取窗口内容并写入该缓冲区，失败路径立即返回错误。
@@ -291,12 +289,12 @@ mod platform {
                 anyhow::bail!("GetDIBits 读取像素失败");
             }
 
-            Ok(screenshots::Image::from_bgra(
-                pixels,
-                width,
-                height,
-                width as usize * 4,
-            ))
+            let (bgra_pixels, _) = pixels.as_chunks_mut::<4>();
+            for pixel in bgra_pixels {
+                pixel.swap(0, 2);
+            }
+            screenshots::image::RgbaImage::from_raw(width, height, pixels)
+                .context("截图像素缓冲区长度不正确")
         }
     }
 
